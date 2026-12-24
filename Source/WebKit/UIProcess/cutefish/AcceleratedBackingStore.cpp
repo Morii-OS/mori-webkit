@@ -62,15 +62,15 @@ void AcceleratedBackingStore::destroyBuffers()
     auto& client = m_view.client();
     for (auto id : m_buffers.keys()) {
         if (client.bufferDestroyed)
-            client.bufferDestroyed(toAPI(&m_view), id, client.base.clientInfo);
+            client.bufferDestroyed(toAPI(&m_view), id.toUInt64(), client.base.clientInfo);
     }
     m_buffers.clear();
 }
 
-void AcceleratedBackingStore::didCreateDMABufBuffer(uint64_t id, WebCore::DMABufBufferAttributes&& attributes, RendererBufferFormat::Usage)
+void AcceleratedBackingStore::didCreateDMABufBuffer(RendererBufferIdentifier id, WebCore::DMABufBufferAttributes&& attributes, RendererBufferFormat::Usage)
 {
     WKViewBuffer buffer { };
-    buffer.identifier = id;
+    buffer.identifier = id.toUInt64();
     buffer.type = kWKViewBufferTypeDMABuf;
     buffer.width = attributes.size.width();
     buffer.height = attributes.size.height();
@@ -93,14 +93,14 @@ void AcceleratedBackingStore::didCreateDMABufBuffer(uint64_t id, WebCore::DMABuf
     }
 }
 
-void AcceleratedBackingStore::didCreateSHMBuffer(uint64_t id, WebCore::ShareableBitmap::Handle&& handle)
+void AcceleratedBackingStore::didCreateSHMBuffer(RendererBufferIdentifier id, WebCore::ShareableBitmap::Handle&& handle)
 {
     auto bitmap = WebCore::ShareableBitmap::create(WTF::move(handle), WebCore::SharedMemory::Protection::ReadOnly);
     if (!bitmap)
         return;
 
     WKViewBuffer buffer { };
-    buffer.identifier = id;
+    buffer.identifier = id.toUInt64();
     buffer.type = kWKViewBufferTypeSharedMemory;
     buffer.width = bitmap->size().width();
     buffer.height = bitmap->size().height();
@@ -117,17 +117,17 @@ void AcceleratedBackingStore::didCreateSHMBuffer(uint64_t id, WebCore::Shareable
         client.bufferCreated(toAPI(&m_view), &buffer, client.base.clientInfo);
 }
 
-void AcceleratedBackingStore::didDestroyBuffer(uint64_t id)
+void AcceleratedBackingStore::didDestroyBuffer(RendererBufferIdentifier id)
 {
     if (!m_buffers.remove(id))
         return;
 
     auto& client = m_view.client();
     if (client.bufferDestroyed)
-        client.bufferDestroyed(toAPI(&m_view), id, client.base.clientInfo);
+        client.bufferDestroyed(toAPI(&m_view), id.toUInt64(), client.base.clientInfo);
 }
 
-void AcceleratedBackingStore::frame(uint64_t id, Rects&& damage, UnixFileDescriptor&& renderingFence)
+void AcceleratedBackingStore::frame(RendererBufferIdentifier id, Rects&& damage, UnixFileDescriptor&& renderingFence)
 {
     auto& client = m_view.client();
     if (!m_buffers.contains(id) || !client.frame) {
@@ -141,7 +141,7 @@ void AcceleratedBackingStore::frame(uint64_t id, Rects&& damage, UnixFileDescrip
         rects.append(toAPI(rect));
 
     m_hasPendingFrame = true;
-    client.frame(toAPI(&m_view), id, rects.span().data(), rects.size(), renderingFence.release(), client.base.clientInfo);
+    client.frame(toAPI(&m_view), id.toUInt64(), rects.span().data(), rects.size(), renderingFence.release(), client.base.clientInfo);
 }
 
 void AcceleratedBackingStore::frameDisplayed()
@@ -157,8 +157,12 @@ void AcceleratedBackingStore::frameDone()
         process->send(Messages::AcceleratedSurface::FrameDone(), m_surfaceID);
 }
 
-void AcceleratedBackingStore::releaseBuffer(uint64_t id, UnixFileDescriptor&& releaseFence)
+void AcceleratedBackingStore::releaseBuffer(uint64_t bufferID, UnixFileDescriptor&& releaseFence)
 {
+    if (!RendererBufferIdentifier::isValidIdentifier(bufferID))
+        return;
+
+    RendererBufferIdentifier id { bufferID };
     if (!m_buffers.contains(id))
         return;
 

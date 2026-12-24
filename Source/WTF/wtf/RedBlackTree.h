@@ -286,8 +286,6 @@ public:
         } else if (y->color() == Black)
             removeFixup(x, xParent);
 
-        // A removed node's links are checked pointers to nodes still in the tree, so they would
-        // keep counting against those nodes and crash their deletion while this node lives on.
         z->reset();
         return z;
     }

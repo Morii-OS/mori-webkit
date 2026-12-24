@@ -184,6 +184,7 @@ if (ENABLE_JAVASCRIPTCORE)
     set(TestJavaScriptCore_SOURCES
         Runner/TestsController.cpp
 
+        Tests/JavaScriptCore/BytecodeIndex.cpp
         Tests/JavaScriptCore/DisallowVMEntry.cpp
         Tests/JavaScriptCore/InspectorConsoleMessage.cpp
         Tests/JavaScriptCore/MarkedVector.cpp
@@ -269,6 +270,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/TestPlatformStrategies.cpp
         Tests/WebCore/TextIterator.cpp
         Tests/WebCore/TimeRanges.cpp
+        Tests/WebCore/TrackPrivateChangedCallbacks.cpp
         Tests/WebCore/TransformationMatrix.cpp
         Tests/WebCore/URLParserTextEncoding.cpp
         Tests/WebCore/URLPatternTests.cpp
@@ -278,6 +280,7 @@ if (ENABLE_WEBCORE)
 
     if (USE_SKIA)
         list(APPEND TestWebCore_SOURCES
+            Tests/WebCore/skia/SkiaImageAtlasLayoutBuilderTests.cpp
             Tests/WebCore/skia/SkiaTextureAtlasPackerTests.cpp
         )
     endif ()

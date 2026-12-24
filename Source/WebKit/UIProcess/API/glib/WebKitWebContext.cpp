@@ -500,6 +500,12 @@ static void webkitWebContextDispose(GObject* object)
 #endif
 
     if (priv->processPool) {
+#if ENABLE(REMOTE_INSPECTOR)
+        if (priv->automationSession) {
+            priv->processPool->setAutomationSession(nullptr);
+            priv->automationSession = nullptr;
+        }
+#endif
         priv->processPool->setUserMessageHandler(nullptr);
         priv->processPool = nullptr;
     }
@@ -2029,9 +2035,9 @@ void webkitWebContextSetSandboxEnabledForTesting(WebKitWebContext* context, bool
     pool->setSandboxEnabledForTesting(enabled);
 }
 
-void webkitWebContextPrewarmProcessForTesting(WebKitWebContext* context)
+void webkitWebContextPrewarmProcessForTesting(WebKitWebContext* context, WebKitWebView* webView)
 {
-    context->priv->processPool->prewarmProcess();
+    context->priv->processPool->prewarmProcess(&webkitWebViewGetPage(webView).websiteDataStore());
 }
 
 unsigned webkitWebContextGetPrewarmedProcessCountForTesting(WebKitWebContext* context)

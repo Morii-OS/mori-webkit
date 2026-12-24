@@ -883,7 +883,7 @@ private:
                             RELEASE_ASSERT(impl);
                             m_graph.freezeStrong(string);
                             m_graph.identifiers().ensure(const_cast<UniquedStringImpl*>(static_cast<const UniquedStringImpl*>(impl)));
-                            m_insertionSet.insertCheck(indexInBlock, node->origin, m_graph.child(node, 0));
+                            m_insertionSet.insertCheck(m_graph, indexInBlock, node);
                             node->convertToInByIdMaybeMegamorphic(m_graph, CacheableIdentifier::createFromCell(string));
                             changed = true;
                             break;
@@ -905,7 +905,7 @@ private:
                                 RELEASE_ASSERT(impl);
                                 m_graph.freezeStrong(string);
                                 m_graph.identifiers().ensure(const_cast<UniquedStringImpl*>(static_cast<const UniquedStringImpl*>(impl)));
-                                m_insertionSet.insertCheck(indexInBlock, node->origin, m_graph.child(node, 0));
+                                m_insertionSet.insertCheck(m_graph, indexInBlock, node);
                                 node->convertToGetByIdMaybeMegamorphic(m_graph, CacheableIdentifier::createFromCell(string));
                                 changed = true;
                                 break;
@@ -928,8 +928,7 @@ private:
                                 RELEASE_ASSERT(impl);
                                 m_graph.freezeStrong(string);
                                 m_graph.identifiers().ensure(const_cast<UniquedStringImpl*>(static_cast<const UniquedStringImpl*>(impl)));
-                                m_insertionSet.insertCheck(indexInBlock, node->origin, m_graph.child(node, 0));
-                                m_insertionSet.insertCheck(indexInBlock, node->origin, m_graph.child(node, 1));
+                                m_insertionSet.insertCheck(m_graph, indexInBlock, node);
                                 node->convertToPutByIdMaybeMegamorphic(m_graph, CacheableIdentifier::createFromCell(string));
                                 changed = true;
                                 break;
@@ -1119,6 +1118,9 @@ private:
                         if (auto* rareData = structure->rareDataConcurrently()) {
                             if (auto* immutableButterfly = rareData->cachedPropertyNamesConcurrently(node->cachedPropertyNamesKind())) {
                                 if (m_graph.isWatchingHavingABadTimeWatchpoint(node)) {
+                                    m_interpreter.execute(indexInBlock); // Push CFA over this node after we get the state before.
+                                    alreadyHandled = true; // Don't allow the default constant folder to do things to this.
+                                    m_insertionSet.insertCheck(indexInBlock, node->origin, node->children);
                                     node->convertToNewArrayBuffer(m_graph.freeze(immutableButterfly));
                                     changed = true;
                                     break;
@@ -1322,6 +1324,13 @@ private:
 
                 bool ok = true;
                 descriptorStructure->forEachPropertyConcurrently([&](const PropertyTableEntry& entry) -> bool {
+                    // The structure's getter/setter summary bit can be stale on a compiler thread, so reading
+                    // an accessor slot by offset would pass its GetterSetter cell as the descriptor's value.
+                    if (entry.attributes() & PropertyAttribute::AccessorOrCustomAccessorOrValue) {
+                        ok = false;
+                        return false;
+                    }
+
                     UniquedStringImpl* impl = entry.key();
                     for (unsigned i = 0; i < Node::numberOfDescriptorSlots; ++i) {
                         if (impl == descriptorKeyImpls[i]) {

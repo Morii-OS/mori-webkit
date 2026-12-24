@@ -40,6 +40,10 @@
 #include <WebCore/PrintContext.h>
 #include <WebCore/SharedBuffer.h>
 #include <WebCore/Editor.h>
+#include <WebCore/FocusController.h>
+#include <WebCore/FrameSelection.h>
+#include <WebCore/NodeDocument.h>
+#include <WebCore/Text.h>
 #include <WebCore/HTMLInputElement.h>
 #include <WebCore/HTMLTextAreaElement.h>
 #include <WebCore/LocalFrameInlines.h>
@@ -91,6 +95,94 @@ void WebPage::platformDetach()
     if (m_accessibilityRootObject)
         m_accessibilityRootObject->unregisterObject();
 #endif
+}
+
+static RefPtr<LocalFrame> targetFrameForEditing(WebPage& page)
+{
+    RefPtr targetFrame = page.corePage()->focusController().focusedOrMainFrame();
+    if (!targetFrame)
+        return nullptr;
+
+    Editor& editor = targetFrame->editor();
+    if (!editor.canEdit())
+        return nullptr;
+
+    if (editor.hasComposition()) {
+        // We should verify the parent node of this IME composition node are
+        // editable because JavaScript may delete a parent node of the composition
+        // node. In this case, WebKit crashes while deleting texts from the parent
+        // node, which doesn't exist any longer.
+        if (auto range = editor.compositionRange()) {
+            if (!range->startContainer().isContentEditable())
+                return nullptr;
+        }
+    }
+    return targetFrame;
+}
+
+void WebPage::cancelComposition(const String& compositionString)
+{
+    if (RefPtr targetFrame = targetFrameForEditing(*this))
+        protect(targetFrame->editor())->confirmComposition(compositionString);
+}
+
+enum class SurrogatePairDirection : bool { Backward, Forward };
+
+// A boundary found by counting UTF-16 code units, as input methods do, can split a surrogate pair.
+static BoundaryPoint moveOutOfSurrogatePair(const BoundaryPoint& point, SurrogatePairDirection direction)
+{
+    RefPtr text = dynamicDowncast<Text>(point.container);
+    if (!text || !point.offset || point.offset >= text->length())
+        return point;
+    auto& data = text->data();
+    if (!U16_IS_LEAD(data[point.offset - 1]) || !U16_IS_TRAIL(data[point.offset]))
+        return point;
+    return { point.container.copyRef(), direction == SurrogatePairDirection::Backward ? point.offset - 1 : point.offset + 1 };
+}
+
+void WebPage::deleteSurrounding(int64_t offset, unsigned characterCount)
+{
+    RefPtr targetFrame = targetFrameForEditing(*this);
+    if (!targetFrame)
+        return;
+
+    auto& selection = targetFrame->selection().selection();
+    if (selection.isNone())
+        return;
+
+    auto selectionStart = selection.visibleStart();
+    auto surroundingStart = startOfEditableContent(selectionStart);
+    auto surroundingRange = makeSimpleRange(surroundingStart, endOfEditableContent(selectionStart));
+    auto cursorPositionRange = makeSimpleRange(surroundingStart, selectionStart);
+    if (!surroundingRange || !cursorPositionRange)
+        return;
+
+    auto cursorPosition = WebCore::characterCount(*cursorPositionRange);
+    if (offset < -static_cast<int64_t>(cursorPosition))
+        return;
+
+    auto characterRange = WebCore::CharacterRange(cursorPosition + offset, characterCount);
+    auto deletionRange = resolveCharacterRange(*surroundingRange, characterRange);
+
+    CheckedRef frameSelection = targetFrame->selection();
+    targetFrame->editor().setIgnoreSelectionChanges(true);
+    if (deletionRange.collapsed()) {
+        auto caret = moveOutOfSurrogatePair(deletionRange.start, SurrogatePairDirection::Forward);
+        frameSelection->setSelection(VisibleSelection(VisiblePosition(makeDeprecatedLegacyPosition(caret))));
+    } else {
+        // Delete exactly the requested range. An input method can delete a part of a grapheme cluster, like a combining
+        // mark, which a validated selection would extend to the end of the cluster.
+        VisibleSelection selectionToDelete;
+        selectionToDelete.setWithoutValidation(makeDeprecatedLegacyPosition(moveOutOfSurrogatePair(deletionRange.start, SurrogatePairDirection::Backward)),
+            makeDeprecatedLegacyPosition(moveOutOfSurrogatePair(deletionRange.end, SurrogatePairDirection::Forward)));
+        frameSelection->setSelection(selectionToDelete);
+        targetFrame->editor().deleteSelectionWithSmartDelete(false);
+        // Don't leave the range selected when nothing could be deleted.
+        if (!frameSelection->selection().isCaret())
+            frameSelection->setSelection(VisibleSelection(frameSelection->selection().visibleStart()));
+    }
+    targetFrame->editor().setIgnoreSelectionChanges(false);
+    sendEditorStateUpdate();
 }
 
 void WebPage::getPlatformEditorState(LocalFrame& frame, EditorState& result) const

@@ -1,7 +1,7 @@
 include(GNUInstallDirs)
 include(VersioningUtils)
 
-SET_PROJECT_VERSION(2 54 2)
+SET_PROJECT_VERSION(2 54 6)
 
 set(USER_AGENT_BRANDING "" CACHE STRING "Branding to add to user agent string")
 

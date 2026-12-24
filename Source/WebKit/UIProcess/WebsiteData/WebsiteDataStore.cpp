@@ -511,7 +511,7 @@ void WebsiteDataStore::resolveDirectoriesAsynchronously()
 
     Ref resolveDirectoriesQueue = WorkQueue::create("com.apple.WebKit.WebsiteDataStore.resolveDirectories"_s, WorkQueue::QOS::UserInteractive);
     resolveDirectoriesQueue->dispatch([this, protectedThis = Ref { *this }, directories = crossThreadCopy(m_configuration->directories()), shouldExcludeCacheDirectories = !!m_configuration->identifier()]() mutable {
-        FileSystem::Salt mediaKeysStorageSalt;
+        FileSystem::Salt mediaKeysStorageSalt { };
         resolveDirectories(directories, mediaKeysStorageSalt);
         // Default paths of WebsiteDataStore created with identifier are not under caches or tmp directory,
         // so we need to explicitly exclude them from backup.
@@ -2977,6 +2977,16 @@ void WebsiteDataStore::clearStorageAccessForTesting(CompletionHandler<void()>&& 
 void WebsiteDataStore::isStorageSuspendedForTesting(CompletionHandler<void(bool)>&& completionHandler) const
 {
     protect(networkProcess())->isStorageSuspendedForTesting(m_sessionID, WTF::move(completionHandler));
+}
+
+void WebsiteDataStore::canPrefetchDNSForTesting(CompletionHandler<void(bool)>&& completionHandler) const
+{
+    protect(networkProcess())->canPrefetchDNSForTesting(m_sessionID, WTF::move(completionHandler));
+}
+
+void WebsiteDataStore::prefetchedDNSHostnameCountForTesting(CompletionHandler<void(uint64_t)>&& completionHandler) const
+{
+    protect(networkProcess())->prefetchedDNSHostnameCountForTesting(WTF::move(completionHandler));
 }
 
 #if HAVE(WEBCONTENTRESTRICTIONS)

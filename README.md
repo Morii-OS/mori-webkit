@@ -1,7 +1,7 @@
 # Cutefish WebKit
 
 The web engine of the Cutefish desktop: a WebKit port based on WPE WebKit
-2.54.2. WebCore, JavaScriptCore and the multi-process WebKit model are
+2.54.6. WebCore, JavaScriptCore and the multi-process WebKit model are
 upstream WebKit on GLib's event loop, as in GTK and WPE; the port adds the
 curl network backend, Skia rendering into DMA-BUF buffers and a C API that
 hands those frames to the embedding application. PDF documents open in
@@ -56,7 +56,7 @@ The port's own API is in `<WebKit/WKView.h>`, `<WebKit/WKViewClient.h>` and
 `<WebKit/WKContextSandbox.h>`.
 The web and network processes are installed in `libexec/cutefish-webkit/`.
 
-The tree is upstream's `wpewebkit-2.54.2` sources with the port applied.
+The tree is upstream's `wpewebkit-2.54.6` sources with the port applied.
 
 ## License
 

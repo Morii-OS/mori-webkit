@@ -367,6 +367,18 @@ static void bindFonts(Vector<CString>& args)
     bindIfExists(args, "/var/cache/fontconfig"); // Used by Debian.
 }
 
+#if USE(LIBHYPHEN)
+static void bindHyphenationDictionaries(Vector<CString>& args)
+{
+    GUniquePtr<char> userHyphenDir(g_build_filename(g_get_user_data_dir(), "hyphen", nullptr));
+    bindIfExists(args, userHyphenDir.get());
+    for (const auto* dataDir : span(g_get_system_data_dirs())) {
+        GUniquePtr<char> hyphenDir(g_build_filename(dataDir, "hyphen", nullptr));
+        bindIfExists(args, hyphenDir.get());
+    }
+}
+#endif
+
 #if PLATFORM(GTK)
 static void bindGtkData(Vector<CString>& args)
 {
@@ -865,6 +877,7 @@ GRefPtr<GSubprocess> bubblewrapSpawn(GSubprocessLauncher* launcher, const Proces
     } else {
         // In some configurations cross pid namespace debugging has issues.
         sandboxArgs.append("--unshare-pid");
+        sandboxArgs.append("--new-session");
     }
 
     addExtraPaths(launchOptions.extraSandboxPaths, sandboxArgs);
@@ -958,6 +971,9 @@ GRefPtr<GSubprocess> bubblewrapSpawn(GSubprocessLauncher* launcher, const Proces
         bindPulse(sandboxArgs);
         bindSndio(sandboxArgs);
         bindFonts(sandboxArgs);
+#if USE(LIBHYPHEN)
+        bindHyphenationDictionaries(sandboxArgs);
+#endif
         bindGStreamerData(sandboxArgs);
         bindOpenGL(sandboxArgs);
 

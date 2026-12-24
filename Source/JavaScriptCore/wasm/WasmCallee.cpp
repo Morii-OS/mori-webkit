@@ -277,17 +277,20 @@ WasmToJSCallee::WasmToJSCallee()
     NativeCalleeRegistry::singleton().registerCallee(this);
 }
 
+EncodedJSValue g_wasmToJSCalleeBoxed { };
+
 WasmToJSCallee& WasmToJSCallee::singleton()
 {
     static LazyNeverDestroyed<Ref<WasmToJSCallee>> callee;
     static std::once_flag onceKey;
     std::call_once(onceKey, [&]() {
         callee.construct(adoptRef(*new WasmToJSCallee));
+        g_wasmToJSCalleeBoxed = CalleeBits::encodeNativeCallee(&callee.get().get());
     });
     return callee.get().get();
 }
 
-EncodedJSValue g_restoreFrameCalleeBoxed { };
+REFERENCED_FROM_ASM EncodedJSValue g_restoreFrameCalleeBoxed { };
 
 RestoreFrameCallee::RestoreFrameCallee()
     : Callee(Wasm::CompilationMode::RestoreFrameMode)
@@ -319,8 +322,10 @@ IPIntCallee::IPIntCallee(FunctionIPIntMetadataGenerator& generator, FunctionSpac
     , m_numRethrowSlotsToAlloc(generator.m_numAlignedRethrowSlots)
     , m_numLocals(generator.m_numLocals)
     , m_numArgumentsOnStack(generator.m_numArgumentsOnStack)
-    , m_maxFrameSizeInV128(generator.m_maxFrameSizeInV128)
+    , m_stackCheckSizeInV128(generator.m_stackCheckSizeInV128)
     , m_maxCalleeStackSize(generator.m_maxCalleeStackSize)
+    , m_maxStackSize(generator.m_maxStackSize)
+    , m_maxTryDepth(generator.m_maxTryDepth)
     , m_tierUpCounter(WTF::move(generator.m_tierUpCounter))
 {
     if (size_t count = generator.m_exceptionHandlers.size()) {

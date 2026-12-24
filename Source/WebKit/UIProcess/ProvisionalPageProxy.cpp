@@ -74,6 +74,7 @@
 #endif
 
 #define MESSAGE_CHECK(assertion) MESSAGE_CHECK_BASE(assertion, process().connection())
+#define MESSAGE_CHECK_COMPLETION(assertion, completion) MESSAGE_CHECK_COMPLETION_BASE(assertion, process().connection(), completion)
 
 namespace WebKit {
 
@@ -114,6 +115,11 @@ ProvisionalPageProxy::ProvisionalPageProxy(WebPageProxy& page, Ref<FrameProcess>
     m_messageReceiverRegistration.startReceivingMessages(process, m_webPageID, *this, *this);
     process->addProvisionalPageProxy(*this);
     ASSERT(!page.preferences().siteIsolationEnabled() || navigation.processID() == process->coreProcessIdentifier());
+
+#if ENABLE(IPC_TESTING_API)
+    if (protect(page.preferences())->ipcTestingAPIEnabled() && protect(page.preferences())->ignoreInvalidMessageWhenIPCTestingAPIEnabled())
+        process->setIgnoreInvalidMessageForTesting();
+#endif
 
     RefPtr dataStore = process->websiteDataStore();
     m_websiteDataStore = dataStore.copyRef();
@@ -441,6 +447,7 @@ void ProvisionalPageProxy::didStartProvisionalLoadForFrame(FrameIdentifier frame
 {
     if (!validateInput(frameID, navigationID))
         return;
+    MESSAGE_CHECK((!frameInfo.webPageProxyID || process().isAssociatedWithPage(*frameInfo.webPageProxyID)));
 
     PROVISIONALPAGEPROXY_RELEASE_LOG(ProcessSwapping, "didStartProvisionalLoadForFrame: frameID=%" PRIu64, frameID.toUInt64());
     ASSERT(m_provisionalLoadURL.isNull());
@@ -465,6 +472,7 @@ void ProvisionalPageProxy::didFailProvisionalLoadForFrame(FrameInfoData&& frameI
 {
     if (!validateInput(frameInfo.frameID, navigationID))
         return;
+    MESSAGE_CHECK((!frameInfo.webPageProxyID || process().isAssociatedWithPage(*frameInfo.webPageProxyID)));
 
     PROVISIONALPAGEPROXY_RELEASE_LOG_ERROR(ProcessSwapping, "didFailProvisionalLoadForFrame: frameID=%" PRIu64, frameInfo.frameID.toUInt64());
     ASSERT(!m_provisionalLoadURL.isNull());
@@ -496,6 +504,7 @@ void ProvisionalPageProxy::didCommitLoadForFrame(IPC::Connection& connection, Fr
 {
     if (!validateInput(frameID, navigationID))
         return;
+    MESSAGE_CHECK((!frameInfo.webPageProxyID || process().isAssociatedWithPage(*frameInfo.webPageProxyID)));
 
     PROVISIONALPAGEPROXY_RELEASE_LOG(ProcessSwapping, "didCommitLoadForFrame: frameID=%" PRIu64, frameID.toUInt64());
     RefPtr page = m_page.get();
@@ -554,6 +563,7 @@ void ProvisionalPageProxy::decidePolicyForResponse(FrameInfoData&& frameInfo, st
 {
     if (!validateInput(frameInfo.frameID, navigationID))
         return completionHandler({ });
+    MESSAGE_CHECK_COMPLETION((!frameInfo.webPageProxyID || process().isAssociatedWithPage(*frameInfo.webPageProxyID)), completionHandler({ }));
 
     if (RefPtr page = m_page.get())
         page->decidePolicyForResponseShared(protect(process()), m_webPageID, WTF::move(frameInfo), navigationID, response, request, canShowMIMEType, WTF::move(downloadAttribute), isShowingInitialAboutBlank, activeDocumentCOOPValue, WTF::move(completionHandler));
@@ -889,13 +899,19 @@ void ProvisionalPageProxy::didReceiveSyncMessage(IPC::Connection& connection, IP
         return;
     }
 
-    RefPtr page = m_page.get();
-    if (page) {
-        if (decoder.messageReceiverName() == Messages::WebBackForwardList::messageReceiverName())
-            page->backForwardListMessageReceiver().didReceiveSyncMessage(connection, decoder, replyEncoder);
-        else
+    if (decoder.messageName() == Messages::WebPageProxy::ShouldGoToBackForwardListItemSync::name()) {
+        if (RefPtr page = m_page.get())
             page->didReceiveSyncMessage(connection, decoder, replyEncoder);
+        return;
     }
+
+    if (decoder.messageReceiverName() == Messages::WebBackForwardList::messageReceiverName()) {
+        if (RefPtr page = m_page.get())
+            page->backForwardListMessageReceiver().didReceiveSyncMessage(connection, decoder, replyEncoder);
+        return;
+    }
+
+    LOG(ProcessSwapping, "Unhandled sync message %s from provisional process", description(decoder.messageName()).characters());
 }
 
 IPC::Connection* ProvisionalPageProxy::messageSenderConnection() const
@@ -929,3 +945,4 @@ void ProvisionalPageProxy::updateFrameProcess()
 } // namespace WebKit
 
 #undef MESSAGE_CHECK
+#undef MESSAGE_CHECK_COMPLETION

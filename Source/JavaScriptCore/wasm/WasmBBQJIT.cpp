@@ -740,11 +740,16 @@ BBQJIT::BBQJIT(CompilationContext& compilationContext, const RTT& signature, Mod
     }
     m_localAndCalleeSaveStorage = m_frameSizeForValidation; // All stack slots allocated so far are locals.
 
-    unsigned ipintFrameBytes = m_profiledCallee.maxFrameSizeInV128() * sizeof(v128_t);
+    // The frame size is baked into code emitted while parsing, so compute an upper bound on what
+    // allocateStack() and canonicalSlot() can hand out from facts about the function.
     unsigned bbqCalleeSaveBytes = RegisterAtOffsetList::bbqCalleeSaveRegisters().registerCount() * sizeof(UCPURegister);
+    // allocateStack() aligns each local to its own size, so a local never takes more than one tempSlotSize slot.
+    unsigned localStorageBytes = WTF::roundUpToMultipleOf<tempSlotSize>(bbqCalleeSaveBytes) + m_profiledCallee.numLocals() * tempSlotSize;
+    // Temps are the operand stack plus one implicit exception slot per enclosing legacy catch (ControlData::implicitSlots).
+    unsigned tempBytes = (m_profiledCallee.maxStackSize() + m_profiledCallee.maxTryDepth()) * tempSlotSize;
     unsigned calleeStackBytes = std::max<unsigned>(m_profiledCallee.maxCalleeStackSize(), WTF::roundUpToMultipleOf<stackAlignmentBytes()>(WasmCallingConvention::headerSizeInBytes));
     unsigned scratchSpillBytes = (gprSetBuilder.numberOfSetRegisters() + fprSetBuilder.numberOfSetRegisters()) * tempSlotSize;
-    m_frameSize = alignedFrameSize(bbqCalleeSaveBytes + ipintFrameBytes + calleeStackBytes + scratchSpillBytes);
+    m_frameSize = alignedFrameSize(localStorageBytes + tempBytes + calleeStackBytes + scratchSpillBytes);
 }
 
 bool BBQJIT::canTierUpToOMG() const
@@ -4178,8 +4183,6 @@ void BBQJIT::prepareForExceptions()
 
 [[nodiscard]] PartialResult BBQJIT::endTopLevel(std::span<const TypedExpression>)
 {
-    RELEASE_ASSERT(static_cast<uint32_t>(alignedFrameSize(m_maxCalleeStackSizeForValidation + m_frameSizeForValidation)) <= m_frameSize);
-
     LOG_DEDENT();
     LOG_INSTRUCTION("End");
 
@@ -4718,13 +4721,21 @@ void BBQJIT::emitIndirectTailCall(const char* opcode, const Value& callee, GPRRe
         Checked<int32_t> topSourceOffsetFromFP = static_cast<int32_t>(roundUpToMultipleOf<stackAlignmentBytes()>(topSource));
 
         m_jit.loadPtr(CCallHelpers::Address(importableFunction, WasmToWasmImportableFunction::offsetOfTargetInstance()), wasmScratchGPR);
-        Jump isSameInstance = m_jit.branchPtr(RelationalCondition::Equal, wasmScratchGPR, GPRInfo::wasmContextInstancePointer);
+        // We need a restore frame if the wasm instance is different or if the call goes out to JS.
+        // In the latter case JS can grow wasm memory, invalidating memory base cached in a callee save register.
+        Jump needsRestoreFrame = m_jit.branchPtr(RelationalCondition::NotEqual, wasmScratchGPR, GPRInfo::wasmContextInstancePointer);
+        // FIXME: consider overloading WasmCallableFunction::targetInstance to hold a JSFunction when the
+        // callee exits to JS. The instance comparison above would then fail for a JS import on its own and
+        // this second test could go away. See also OMGIRGenerator::emitIndirectCall().
+        m_jit.loadPtr(CCallHelpers::Address(importableFunction, WasmToWasmImportableFunction::offsetOfBoxedCallee()), wasmScratchGPR);
+        Jump skipRestoreFrame = branchIfCalleeNotWasmToJS(m_jit, wasmScratchGPR);
+        needsRestoreFrame.link(m_jit);
         emitRestoreInstanceFrameIfNeeded(m_jit, GPRInfo::wasmContextInstancePointer, callerStackSize, m_frameSize, topSourceOffsetFromFP, wasmScratchGPR, wasmBaseMemoryPointer);
         m_jit.loadPtr(CCallHelpers::Address(importableFunction, WasmToWasmImportableFunction::offsetOfTargetInstance()), GPRInfo::wasmContextInstancePointer);
 #if USE(JSVALUE64)
         loadWebAssemblyGlobalState(wasmBaseMemoryPointer, wasmBoundsCheckingSizeRegister);
 #endif
-        isSameInstance.link(m_jit);
+        skipRestoreFrame.link(m_jit);
     }
 
     m_jit.loadPtr(CCallHelpers::Address(importableFunction, WasmToWasmImportableFunction::offsetOfBoxedCallee()), wasmScratchGPR);
@@ -5435,6 +5446,10 @@ void BBQJIT::didPopValueFromStack(Value value, ASCIILiteral)
 
 void BBQJIT::finalize()
 {
+    // Do this to ensure we don't write past SP. It must run after all code is emitted, since late
+    // paths and slow paths can give a temp its canonical slot for the first time.
+    RELEASE_ASSERT(static_cast<uint32_t>(alignedFrameSize(m_maxCalleeStackSizeForValidation + m_frameSizeForValidation)) <= m_frameSize);
+
     if (m_disassembler) [[unlikely]]
         m_disassembler->setEndOfCode(m_jit.label());
 }

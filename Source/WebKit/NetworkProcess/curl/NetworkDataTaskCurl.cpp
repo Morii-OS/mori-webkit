@@ -41,6 +41,7 @@
 #include <WebCore/NetworkStorageSession.h>
 #include <WebCore/NotImplemented.h>
 #include <WebCore/OriginAccessPatterns.h>
+#include <WebCore/RegistrableDomain.h>
 #include <WebCore/ResourceError.h>
 #include <WebCore/SameSiteInfo.h>
 #include <WebCore/SharedBuffer.h>
@@ -167,7 +168,8 @@ void NetworkDataTaskCurl::curlDidReceiveResponse(CurlRequest& request, CurlRespo
     updateNetworkLoadMetrics(receivedResponse.networkLoadMetrics);
     m_response.setDeprecatedNetworkLoadMetrics(Box<NetworkLoadMetrics>::create(WTF::move(receivedResponse.networkLoadMetrics)));
 
-    handleCookieHeaders(request.resourceRequest(), receivedResponse);
+    if (!m_blockingCookies)
+        handleCookieHeaders(request.resourceRequest(), receivedResponse);
 
     if (shouldStartHTTPRedirection()) {
         willPerformHTTPRedirection();
@@ -587,7 +589,8 @@ void NetworkDataTaskCurl::unblockCookies()
 
 bool NetworkDataTaskCurl::shouldBlockCookies(const WebCore::ResourceRequest& request)
 {
-    bool shouldBlockCookies = m_storedCredentialsPolicy == WebCore::StoredCredentialsPolicy::EphemeralStateless;
+    bool shouldBlockCookies = m_storedCredentialsPolicy == WebCore::StoredCredentialsPolicy::EphemeralStateless
+        || (m_session->isTrackingPreventionEnabled() && WebCore::RegistrableDomain(request.firstPartyForCookies()).isEmpty());
 
     if (!shouldBlockCookies && m_session->networkStorageSession())
         shouldBlockCookies = protect(m_session->networkStorageSession())->shouldBlockCookies(request, m_frameID, m_pageID, m_session->networkProcess().shouldRelaxThirdPartyCookieBlockingForPage(m_webPageProxyID), WebCore::IsKnownCrossSiteTracker::No);

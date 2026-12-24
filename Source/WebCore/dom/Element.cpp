@@ -2926,6 +2926,11 @@ void Element::didMoveToNewDocument(Document& oldDocument, Document& newDocument)
             notifyAttributeChanged(classAttr, nullAtom(), getAttribute(classAttr));
     }
 
+    if (isUserActionElement()) [[unlikely]] {
+        oldDocument.userActionElements().clearAllForElement(*this);
+        setUserActionElement(false);
+    }
+
     if (isDefinedCustomElement()) [[unlikely]]
         CustomElementReactionQueue::enqueueAdoptedCallbackIfNeeded(*this, oldDocument, newDocument);
 
@@ -3279,6 +3284,7 @@ void Element::removingSteps(RemovalType removalType, ContainerNode& oldParentOfR
     Styleable::fromElement(*this).elementWasRemoved();
 
     document().userActionElements().clearAllForElement(*this);
+    setUserActionElement(false);
 
     if (usesEffectiveTextDirection()) [[unlikely]] {
         if (!hasValidTextDirectionState()) {
@@ -3369,12 +3375,6 @@ void Element::setInvokedPopover(RefPtr<Element>&& element)
     invalidateStyle();
 }
 
-inline void ShadowRoot::setHost(Element* host)
-{
-    m_host = host;
-    m_shadowIncludingRoot = host ? &host->shadowIncludingRoot() : this;
-}
-
 void Element::addShadowRoot(Ref<ShadowRoot>&& newShadowRoot)
 {
     ASSERT(!newShadowRoot->hasChildNodes());
@@ -3389,7 +3389,7 @@ void Element::addShadowRoot(Ref<ShadowRoot>&& newShadowRoot)
 
         m_shadowRoot = WTF::move(newShadowRoot);
 
-        shadowRoot->setHost(this);
+        shadowRoot->setHost(*this);
         shadowRoot->setParentTreeScope(protect(treeScope()));
 
         NodeVector postInsertionNotificationTargets;
@@ -3426,6 +3426,11 @@ void Element::removeShadowRootSlow(ShadowRoot& oldRoot)
 
     oldRoot.setHost(nullptr);
     oldRoot.setParentTreeScope(protect(document()));
+    // Nodes in the shadow tree cached Node::m_shadowIncludingRoot pointing at this host (or at an
+    // ancestor host). Now that the shadow tree is detached, those pointers would dangle if anything
+    // outside of ElementRareData keeps the shadow tree alive past this element's destruction.
+    if (!oldRoot.hasOneRef())
+        oldRoot.updateShadowIncludingRootForSubtree();
 }
 
 static bool canAttachAuthorShadowRoot(const Element& element)

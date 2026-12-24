@@ -34,6 +34,9 @@
 #include <WebCore/CookieJarDB.h>
 #include <WebCore/CurlContext.h>
 #include <WebCore/NetworkStorageSession.h>
+#include <WebCore/RegistrableDomain.h>
+#include <WebCore/ResourceRequest.h>
+#include <WebCore/ShouldRelaxThirdPartyCookieBlocking.h>
 
 namespace WebKit {
 
@@ -63,9 +66,16 @@ void NetworkSessionCurl::clearAlternativeServices(WallTime)
         storageSession->clearAlternativeServices();
 }
 
-RefPtr<WebSocketTask> NetworkSessionCurl::createWebSocketTask(WebPageProxyIdentifier webPageProxyID, std::optional<FrameIdentifier>, std::optional<PageIdentifier>, NetworkSocketChannel& channel, const WebCore::ResourceRequest& request, const String& protocol, const WebCore::ClientOrigin& clientOrigin, bool, bool, OptionSet<WebCore::AdvancedPrivacyProtections>, StoredCredentialsPolicy, IsInitiatedByDedicatedWorker)
+RefPtr<WebSocketTask> NetworkSessionCurl::createWebSocketTask(WebPageProxyIdentifier webPageProxyID, std::optional<FrameIdentifier> frameID, std::optional<PageIdentifier> pageID, NetworkSocketChannel& channel, const WebCore::ResourceRequest& request, const String& protocol, const WebCore::ClientOrigin& clientOrigin, bool, bool, OptionSet<WebCore::AdvancedPrivacyProtections>, StoredCredentialsPolicy, IsInitiatedByDedicatedWorker)
 {
-    return WebSocketTask::create(channel, webPageProxyID, request, protocol, clientOrigin);
+    bool shouldBlockCookies = isTrackingPreventionEnabled() && RegistrableDomain(request.firstPartyForCookies()).isEmpty();
+    if (CheckedPtr storageSession = networkStorageSession(); storageSession && !shouldBlockCookies)
+        shouldBlockCookies = storageSession->shouldBlockCookies(request, frameID, pageID, networkProcess().shouldRelaxThirdPartyCookieBlockingForPage(webPageProxyID), IsKnownCrossSiteTracker::No);
+
+    auto webSocketRequest = request;
+    if (shouldBlockCookies)
+        webSocketRequest.setAllowCookies(false);
+    return WebSocketTask::create(channel, webPageProxyID, webSocketRequest, protocol, clientOrigin);
 }
 
 void NetworkSessionCurl::didReceiveChallenge(WebSocketTask& webSocketTask, WebCore::AuthenticationChallenge&& challenge, CompletionHandler<void(WebKit::AuthenticationChallengeDisposition, const WebCore::Credential&)>&& challengeCompletionHandler)

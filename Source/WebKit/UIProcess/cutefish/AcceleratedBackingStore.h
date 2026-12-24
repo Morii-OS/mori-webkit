@@ -5,6 +5,7 @@
 
 #include "MessageReceiver.h"
 #include "RendererBufferFormat.h"
+#include "RendererBufferIdentifier.h"
 #include <WebCore/IntRect.h>
 #include <wtf/HashMap.h>
 #include <wtf/RefCounted.h>
@@ -49,10 +50,10 @@ private:
     // IPC::MessageReceiver.
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
 
-    void didCreateDMABufBuffer(uint64_t id, WebCore::DMABufBufferAttributes&&, RendererBufferFormat::Usage);
-    void didCreateSHMBuffer(uint64_t id, WebCore::ShareableBitmapHandle&&);
-    void didDestroyBuffer(uint64_t id);
-    void frame(uint64_t id, Rects&&, UnixFileDescriptor&& renderingFence);
+    void didCreateDMABufBuffer(RendererBufferIdentifier, WebCore::DMABufBufferAttributes&&, RendererBufferFormat::Usage);
+    void didCreateSHMBuffer(RendererBufferIdentifier, WebCore::ShareableBitmapHandle&&);
+    void didDestroyBuffer(RendererBufferIdentifier);
+    void frame(RendererBufferIdentifier, Rects&&, UnixFileDescriptor&& renderingFence);
 
     void frameDone();
     void destroyBuffers();
@@ -60,7 +61,7 @@ private:
     CutefishWebView& m_view;
     uint64_t m_surfaceID { 0 };
     WeakPtr<WebProcessProxy> m_process;
-    HashMap<uint64_t, RefPtr<WebCore::ShareableBitmap>> m_buffers;
+    HashMap<RendererBufferIdentifier, RefPtr<WebCore::ShareableBitmap>> m_buffers;
     bool m_hasPendingFrame { false };
 };
 

@@ -89,7 +89,7 @@ static_assert(sizeof(ContainerNode) == sizeof(SameSizeAsContainerNode), "Contain
 static void dispatchChildInsertionEvents(Node&);
 static void dispatchChildRemovalEvents(Ref<Node>&);
 
-unsigned ScriptDisallowedScope::s_count = 0;
+thread_local unsigned ScriptDisallowedScope::s_count = 0;
 #if ASSERT_ENABLED
 ScriptDisallowedScope::EventAllowedScope* ScriptDisallowedScope::EventAllowedScope::s_currentScope = nullptr;
 #endif
@@ -542,7 +542,7 @@ static inline bool NODELETE isChildTypeAllowed(ContainerNode& newParent, Node& c
     return true;
 }
 
-static bool containsIncludingHostElements(const Node& possibleAncestor, const Node& node)
+bool containsIncludingHostElements(const Node& possibleAncestor, const Node& node)
 {
     const Node* currentNode = &node;
     do {
@@ -1045,13 +1045,14 @@ ExceptionOr<void> ContainerNode::insertChildrenBeforeWithoutPreInsertionValidity
             if (nodeTypeResult.hasException())
                 return nodeTypeResult.releaseException();
         }
-        if (refChild && refChild->parentNode() != this)
-            return { };
         for (auto& child : newChildren) {
             if (child->parentNode())
                 return { };
         }
     }
+
+    if (refChild && refChild->parentNode() != this)
+        return { };
 
     InspectorInstrumentation::willInsertDOMNode(protect(document()), *this);
 

@@ -83,6 +83,7 @@
 #include "ScriptController.h"
 #include "ScriptProcessorNode.h"
 #include "ScriptTrackingPrivacyCategory.h"
+#include "SharedBuffer.h"
 #include "StereoPannerNode.h"
 #include "StereoPannerOptions.h"
 #include "WaveShaperNode.h"
@@ -218,6 +219,12 @@ void BaseAudioContext::uninitialize()
     // Don't allow the context to initialize a second time after it's already been explicitly uninitialized.
     m_isAudioThreadFinished = true;
 
+    {
+        Locker locker { graphLock() };
+        // The rendering snapshot is only refreshed on the audio thread, which is now gone.
+        m_renderingAutomaticPullNodes.clear();
+    }
+
     finishTailProcessing();
 
     {
@@ -231,7 +238,12 @@ void BaseAudioContext::uninitialize()
         // leaving nodes in m_referencedSourceNodes. Now that the audio thread is gone, make sure we deref those nodes
         // before the BaseAudioContext gets destroyed.
         derefFinishedSourceNodes();
-        m_renderingAutomaticPullNodes.clear();
+        // Any still-playing scheduled source nodes were registered as automatic pull nodes; remove
+        // them before their references are dropped so m_automaticPullNodes ends up empty.
+        for (auto& node : m_referencedSourceNodes) {
+            if (is<AudioScheduledSourceNode>(node.get()))
+                removeAutomaticPullNode(node.get());
+        }
     }
 
     // Get rid of the sources which may still be playing.
@@ -320,14 +332,15 @@ void BaseAudioContext::decodeAudioData(Ref<ArrayBuffer>&& audioData, RefPtr<Audi
 
     if (!m_audioDecoder)
         m_audioDecoder = makeUnique<AsyncAudioDecoder>();
+    Vector<uint8_t> audioDataCopy;
+    if (!audioDataCopy.tryAppend(audioData->span())) {
+        promise->reject(Exception { ExceptionCode::QuotaExceededError, "Not enough memory to decode the audio data"_s });
+        return;
+    }
 
-    audioData->pin();
-
-    auto p = m_audioDecoder->decodeAsync(audioData.copyRef(), sampleRate());
-    p->whenSettled(RunLoop::currentSingleton(), [audioData = WTF::move(audioData), activity = makePendingActivity(*this), successCallback = WTF::move(successCallback), errorCallback = WTF::move(errorCallback), promise = WTF::move(promise)] (DecodingTaskPromise::Result&& result) mutable {
-        activity->object().queueTaskKeepingObjectAlive(activity->object(), TaskSource::InternalAsyncTask, [audioData = WTF::move(audioData), successCallback = WTF::move(successCallback), errorCallback = WTF::move(errorCallback), promise = WTF::move(promise), result = WTF::move(result)](auto&) mutable {
-
-            audioData->unpin();
+    auto p = m_audioDecoder->decodeAsync(SharedBuffer::create(WTF::move(audioDataCopy)), sampleRate());
+    p->whenSettled(RunLoop::currentSingleton(), [activity = makePendingActivity(*this), successCallback = WTF::move(successCallback), errorCallback = WTF::move(errorCallback), promise = WTF::move(promise)] (DecodingTaskPromise::Result&& result) mutable {
+        activity->object().queueTaskKeepingObjectAlive(activity->object(), TaskSource::InternalAsyncTask, [successCallback = WTF::move(successCallback), errorCallback = WTF::move(errorCallback), promise = WTF::move(promise), result = WTF::move(result)](auto&) mutable {
 
             if (!result) {
                 promise->reject(WTF::move(result.error()));
@@ -893,12 +906,12 @@ void BaseAudioContext::removeAutomaticPullNode(AudioNode& node)
 
     if (m_automaticPullNodes.remove(&node)) {
         if (m_isAudioThreadFinished) {
-            // If the audio thread is finished, update m_renderingAutomaticPullNodes
-            // directly instead of setting m_automaticPullNodesNeedUpdating and waiting
-            // for the next rendering quantum (which will not happen). This is safe
-            // since the audio thread has been terminated and thus cannot be using this
-            // vector anymore.
-            m_renderingAutomaticPullNodes.removeFirst(&node);
+            // m_renderingAutomaticPullNodes is a snapshot of m_automaticPullNodes that only ever gets
+            // refreshed by updateAutomaticPullNodes() on the audio thread. The audio thread is gone, so
+            // no further rendering quantum will refresh it and a stale entry here would outlive the node
+            // it points to. uninitialize() cleared the snapshot as soon as the audio thread finished, and
+            // nothing but the audio thread ever repopulates it, so it must still be empty.
+            RELEASE_ASSERT(m_renderingAutomaticPullNodes.isEmpty());
         } else
             m_automaticPullNodesNeedUpdating = true;
     }

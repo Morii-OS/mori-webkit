@@ -2558,6 +2558,10 @@ private:
 
 #if PLATFORM(CUTEFISH) || PLATFORM(GTK) || PLATFORM(WPE)
     void failedToShowPopupMenu();
+    enum class InhibitOnScreenKeyboard : bool { No, Yes };
+    void sendInputMethodState(WebCore::Element*, InhibitOnScreenKeyboard);
+    void resetInputMethodStateAfterBlur(WebCore::Element&);
+    void restoreInputMethodStateAfterPageFocus();
 #endif
 
     void didChooseFilesForOpenPanel(const Vector<String>& files, const Vector<String>& replacementFiles);
@@ -3269,6 +3273,7 @@ private:
 
 #if PLATFORM(CUTEFISH) || PLATFORM(GTK) || PLATFORM(WPE)
     std::optional<InputMethodState> m_inputMethodState;
+    WeakPtr<WebCore::Element, WebCore::WeakPtrImplWithEventTargetData> m_focusedElementBeforePageBlur;
 #endif
 
 #if USE(OS_STATE)

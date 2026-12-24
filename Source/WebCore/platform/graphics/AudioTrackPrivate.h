@@ -48,8 +48,13 @@ public:
         notifyClients([enabled](auto& client) {
             downcast<AudioTrackPrivateClient>(client).enabledChanged(enabled);
         });
-        if (m_enabledChangedCallback)
-            m_enabledChangedCallback(*this, m_enabled);
+        RefPtr<SharedEnabledChangedCallback> enabledChangedCallback;
+        {
+            Locker locker { m_lock };
+            enabledChangedCallback = m_enabledChangedCallback;
+        }
+        if (enabledChangedCallback)
+            enabledChangedCallback->get()(*this, m_enabled);
     }
 
     bool enabled() const { return m_enabled; }
@@ -60,15 +65,33 @@ public:
     virtual bool isBackedByMediaStreamTrack() const { return false; }
 
     using EnabledChangedCallback = Function<void(AudioTrackPrivate&, bool enabled)>;
-    void setEnabledChangedCallback(EnabledChangedCallback&& callback) { m_enabledChangedCallback = WTF::move(callback); }
+    void setEnabledChangedCallback(EnabledChangedCallback&& callback)
+    {
+        RefPtr<SharedEnabledChangedCallback> sharedCallback;
+        if (callback)
+            sharedCallback = SharedEnabledChangedCallback::create(WTF::move(callback));
+        RefPtr<SharedEnabledChangedCallback> previousCallback;
+        {
+            Locker locker { m_lock };
+            previousCallback = std::exchange(m_enabledChangedCallback, WTF::move(sharedCallback));
+        }
+        // Release the previous callback outside of m_lock; an in-flight setEnabled() may still hold it.
+    }
 
-    const PlatformAudioTrackConfiguration& configuration() const LIFETIME_BOUND { return m_configuration; }
+    PlatformAudioTrackConfiguration configuration() const
+    {
+        Locker locker { m_lock };
+        return m_configuration;
+    }
     void setConfiguration(PlatformAudioTrackConfiguration&& configuration)
     {
-        if (configuration == m_configuration)
-            return;
-        m_configuration = WTF::move(configuration);
-        notifyClients([configuration = m_configuration](auto& client) {
+        {
+            Locker locker { m_lock };
+            if (configuration == m_configuration)
+                return;
+            m_configuration = configuration;
+        }
+        notifyClients([configuration = WTF::move(configuration)](auto& client) {
             downcast<AudioTrackPrivateClient>(client).configurationChanged(configuration);
         });
     }
@@ -93,8 +116,9 @@ protected:
 
 private:
     bool m_enabled { false };
-    PlatformAudioTrackConfiguration m_configuration;
-    EnabledChangedCallback m_enabledChangedCallback;
+    PlatformAudioTrackConfiguration m_configuration WTF_GUARDED_BY_LOCK(m_lock);
+    using SharedEnabledChangedCallback = Shared<EnabledChangedCallback>;
+    RefPtr<SharedEnabledChangedCallback> m_enabledChangedCallback WTF_GUARDED_BY_LOCK(m_lock);
 };
 
 } // namespace WebCore

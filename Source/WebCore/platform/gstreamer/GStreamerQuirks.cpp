@@ -39,7 +39,6 @@
 #include <optional>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/OptionSet.h>
-#include <wtf/RuntimeApplicationChecks.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/StringCommon.h>
 #include <wtf/text/StringView.h>
@@ -65,11 +64,7 @@ GStreamerQuirksManager::GStreamerQuirksManager(bool isForTesting, bool loadQuirk
 {
     static std::once_flag debugRegisteredFlag;
     std::call_once(debugRegisteredFlag, [] {
-        if (isInWebProcess())
-            ensureGStreamerInitialized();
-        else
-            // This is needed, e.g. when running in NetworkProcess to determine MIME type support
-            ensureGStreamerInitializedNonWebProcess();
+        ensureGStreamerInitialized();
 
         GST_DEBUG_CATEGORY_INIT(webkit_quirks_debug, "webkitquirks", 0, "WebKit Quirks");
     });
@@ -306,15 +301,6 @@ unsigned GStreamerQuirksManager::getAdditionalPlaybinFlags() const
         flags = getGstPlayFlag("text") | getGstPlayFlag("soft-colorbalance");
     }
     return flags;
-}
-
-bool GStreamerQuirksManager::shouldParseIncomingLibWebRTCBitStream() const
-{
-    for (auto& quirk : m_quirks) {
-        if (!quirk->shouldParseIncomingLibWebRTCBitStream())
-            return false;
-    }
-    return true;
 }
 
 GRefPtr<GstCaps> GStreamerQuirksManager::videoSinkGLCapsFormat() const
