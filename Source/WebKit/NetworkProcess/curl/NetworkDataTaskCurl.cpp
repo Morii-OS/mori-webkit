@@ -134,7 +134,7 @@ NetworkDataTask::State NetworkDataTaskCurl::state() const
 
 Ref<CurlRequest> NetworkDataTaskCurl::createCurlRequest(ResourceRequest&& request, RequestStatus status)
 {
-    if (status == RequestStatus::NewRequest && !m_blockingCookies)
+    if (status == RequestStatus::NewRequest && !m_blockingCookies && request.allowCookies())
         appendCookieHeader(request);
 
     // Creates a CurlRequest in suspended state.
@@ -168,7 +168,7 @@ void NetworkDataTaskCurl::curlDidReceiveResponse(CurlRequest& request, CurlRespo
     updateNetworkLoadMetrics(receivedResponse.networkLoadMetrics);
     m_response.setDeprecatedNetworkLoadMetrics(Box<NetworkLoadMetrics>::create(WTF::move(receivedResponse.networkLoadMetrics)));
 
-    if (!m_blockingCookies)
+    if (!m_blockingCookies && request.resourceRequest().allowCookies())
         handleCookieHeaders(request.resourceRequest(), receivedResponse);
 
     if (shouldStartHTTPRedirection()) {
