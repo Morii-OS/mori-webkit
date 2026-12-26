@@ -81,6 +81,10 @@ build, and it happens in
 `debian/ci/build-webkit.sh` compiles it for amd64 and arm64 inside Debian 13 containers and
 caches the result by source commit.
 
+**Status.** Mori CI does not build this repository yet: a WebKit fork is too large for the per-push component recipe, so it is built by hand. Mori publishes no download yet - no APT repository, no signing key of its own, no ISO to install from - so the way to use it is to build it from source.
+
+**Contributing.** [How to send a change](https://github.com/Morii-OS/.github/blob/main/CONTRIBUTING.md) - [build guide](https://github.com/Morii-OS/mori-os/blob/main/docs/building.md) - [where to ask](https://github.com/Morii-OS/.github/blob/main/SUPPORT.md)
+
 **One gap, stated rather than fixed here.** The terms are written in this file and in the
 four licence files above, but there is no `LICENSE` file at the root of the repository, so
 GitHub reports no licence for it and a reader who does not scroll cannot find the answer.
