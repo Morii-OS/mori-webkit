@@ -1,15 +1,6 @@
-# Cutefish WebKit
+# Mori WebKit
 
-The web engine of the Cutefish desktop: a WebKit port based on WPE WebKit
-2.54.6. WebCore, JavaScriptCore and the multi-process WebKit model are
-upstream WebKit on GLib's event loop, as in GTK and WPE; the port adds the
-curl network backend, Skia rendering into DMA-BUF buffers and a C API that
-hands those frames to the embedding application. PDF documents open in
-WebKit's bundled PDF.js viewer. Video, audio, Media Source Extensions, Web
-Audio and WebCodecs run on GStreamer, with hardware decoding where a VA-API
-decoder is installed. Web processes run in WebKit's bubblewrap sandbox, with
-a seccomp filter and a filtered session bus; `WKContextSandbox.h` turns it off
-or lets an application add paths to it.
+The web engine of the Mori desktop: a WebKit fork based on WPE WebKit 2.54.6. WebCore, JavaScriptCore and the multi-process model are upstream WebKit running on GLib's event loop, as in GTK and WPE; Mori's port adds the curl network backend, Skia rendering into DMA-BUF buffers and the C API that hands those frames to the embedding application. It is what a Mori web view is made of.
 
 WebGL, WebRTC, encrypted media, accessibility and the inspector are not built
 yet.
@@ -66,3 +57,34 @@ WebKit's licences apply file by file, mostly BSD-2-Clause and LGPL-2.1; see
 Apache-2.0 (`Source/ThirdParty/pdfjs/LICENSE`). Port files derived from
 WebKit code keep their original licence; files written from scratch are
 BSD-3-Clause.
+
+## Part of Mori OS
+
+Mori OS is a personal Linux distribution for people at home on a Mac. Its desktop
+is derived from the [Cutefish](https://github.com/cutefishos) desktop, and this
+repository is Mori's copy of
+[`cutefishos/cutefish-webkit`](https://github.com/cutefishos/cutefish-webkit).
+
+**What is whose.** Apple and the WebKit contributors hold `Source/` except where this port replaced or added a file, and each file's own header is the record. The `WK*` and `webkit_*` names are WebKit's API, not a brand: applications link against them by those names.
+
+**Provenance.** No commit was rewritten and no licence header was changed during
+the migration, so `git log` and `git blame` in this repository still name the
+original authors. The licence terms of each component and the record of what Mori
+is built on live in
+[`mori-os`](https://github.com/Morii-OS/mori-os) — see
+[docs/architecture.md](https://github.com/Morii-OS/mori-os/blob/main/docs/architecture.md)
+for how the pieces fit.
+
+**Build.** No component workflow builds this repository: WebKit is a multi-hour native
+build, and it happens in
+[`mori-packaging`](https://github.com/Morii-OS/mori-packaging), whose
+`debian/ci/build-webkit.sh` compiles it for amd64 and arm64 inside Debian 13 containers and
+caches the result by source commit.
+
+**One gap, stated rather than fixed here.** The terms are written in this file and in the
+four licence files above, but there is no `LICENSE` file at the root of the repository, so
+GitHub reports no licence for it and a reader who does not scroll cannot find the answer.
+Writing one is a statement about Apple's copyright as much as Mori's, so it is an owner
+decision; the packaging `debian/cutefish-webkit/debian/copyright` file in
+[`mori-packaging`](https://github.com/Morii-OS/mori-packaging) records the same split for
+the built packages in the meantime.
