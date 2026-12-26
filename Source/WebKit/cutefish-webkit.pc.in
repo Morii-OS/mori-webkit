@@ -3,7 +3,7 @@ libdir=@LIB_INSTALL_DIR@
 includedir=@CMAKE_INSTALL_FULL_INCLUDEDIR@/cutefish-webkit
 
 Name: cutefish-webkit
-Description: WebKit for Cutefish
+Description: WebKit for Mori OS
 URL: https://github.com/cutefishos/cutefish-webkit
 Version: @PROJECT_VERSION@
 Libs: -L${libdir} -lcutefish-webkit
