@@ -5,6 +5,14 @@ The web engine of the Mori desktop: a WebKit fork based on WPE WebKit 2.54.6. We
 WebGL, WebRTC, encrypted media, accessibility and the inspector are not built
 yet.
 
+## Status
+
+The port builds from source and it is what a Mori web view is made of, but Mori publishes
+no release of it: no package, no APT repository, no signing key. The features named in the
+introduction — WebGL, WebRTC, encrypted media, accessibility, the inspector — are not built
+yet, and no Mori component workflow builds this repository: the multi-hour native build is
+driven from [`mori-packaging`](https://github.com/Morii-OS/mori-packaging).
+
 ## Dependencies
 
 ### Debian/Ubuntu
@@ -67,6 +75,10 @@ repository is Mori's copy of
 
 **What is whose.** Apple and the WebKit contributors hold `Source/` except where this port replaced or added a file, and each file's own header is the record. The `WK*` and `webkit_*` names are WebKit's API, not a brand: applications link against them by those names.
 
+**Contributing.** Changes to this repository follow the organisation's rules in
+[`CONTRIBUTING.md`](https://github.com/Morii-OS/.github/blob/main/CONTRIBUTING.md), and
+[`SUPPORT.md`](https://github.com/Morii-OS/.github/blob/main/SUPPORT.md) says where to ask.
+
 **Provenance.** No commit was rewritten and no licence header was changed during
 the migration, so `git log` and `git blame` in this repository still name the
 original authors. The licence terms of each component and the record of what Mori
@@ -77,9 +89,10 @@ for how the pieces fit.
 
 **Build.** No component workflow builds this repository: WebKit is a multi-hour native
 build, and it happens in
-[`mori-packaging`](https://github.com/Morii-OS/mori-packaging), whose
-`debian/ci/build-webkit.sh` compiles it for amd64 and arm64 inside Debian 13 containers and
-caches the result by source commit.
+[`mori-packaging`](https://github.com/Morii-OS/mori-packaging), whose `webkit` job takes the
+commit pinned in that repository's `versions` file, runs
+`packaging/debian/build.sh --install --snapshot --build "$BUILD" cutefish-webkit` inside a
+Debian 13 container for amd64 and arm64, and caches the result by source commit.
 
 **One gap, stated rather than fixed here.** The terms are written in this file and in the
 four licence files above, but there is no `LICENSE` file at the root of the repository, so
